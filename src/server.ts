@@ -9,8 +9,20 @@ import { createConversationTurn } from "./conversation.js";
 
 const PORT = Number(process.env.PORT) || 3001;
 
-if (!process.env.SUPABASE_URL?.trim() || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-  console.error("Agent Runtime: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required. Exiting.");
+// Fallbacks (wie bei Supabase Edge Functions): Railway kann SUPABASE_* blockieren oder nicht übergeben
+function getSupabaseUrl(): string {
+  return process.env.SUPABASE_URL?.trim() || process.env.URL_SUPERBASE?.trim() || "";
+}
+function getSupabaseServiceRoleKey(): string {
+  return process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SERVICE_SUPERBSE_ROLE_KEY?.trim() || "";
+}
+
+const supabaseUrl = getSupabaseUrl();
+const supabaseKey = getSupabaseServiceRoleKey();
+console.log("Agent Runtime ENV: url=" + (!!supabaseUrl) + " key=" + (!!supabaseKey) + " openai=" + (!!process.env.OPENAI_API_KEY?.trim()));
+
+if (!supabaseUrl || !supabaseKey) {
+  console.error("Agent Runtime: Supabase URL and service role key required (SUPABASE_URL/URL_SUPERBASE, SUPABASE_SERVICE_ROLE_KEY/SERVICE_SUPERBSE_ROLE_KEY). Exiting.");
   process.exit(1);
 }
 if (!process.env.OPENAI_API_KEY?.trim()) {
@@ -47,18 +59,18 @@ async function handlePostConversation(body: string): Promise<{ status: number; j
     return { status: 400, json: { ok: false, error: "training_memory required when training=true", code: "missing_params" } };
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = getSupabaseUrl();
+  const key = getSupabaseServiceRoleKey();
   const openaiKey = process.env.OPENAI_API_KEY;
 
-  if (!supabaseUrl || !supabaseKey) {
-    return { status: 503, json: { ok: false, error: "Runtime: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY required", code: "config" } };
+  if (!url || !key) {
+    return { status: 503, json: { ok: false, error: "Runtime: Supabase URL and service role key required", code: "config" } };
   }
   if (!openaiKey) {
     return { status: 503, json: { ok: false, error: "Runtime: OPENAI_API_KEY required", code: "config" } };
   }
 
-  const supabase = createClient(supabaseUrl, supabaseKey);
+  const supabase = createClient(url, key);
   const result = await createConversationTurn(
     supabase,
     {
